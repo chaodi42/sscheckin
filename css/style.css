@@ -463,3 +463,5 @@ button {
     font-size: 0.9em;
 }
 .save-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.class-card.disabled { opacity: 0.5; border-left-color: #cbd5e0; cursor: not-allowed; }
+.class-card.disabled:hover { transform: none; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }

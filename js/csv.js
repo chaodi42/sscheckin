@@ -40,3 +40,28 @@ async function fetchClasses() {
         .filter(r => r[0] && r[0].trim() !== '')
         .map(r => ({ code: r[0].trim(), name: (r[1] || '').trim(), room: (r[2] || '').trim() }));
 }
+
+// Map of tab name -> gid, read from the published spreadsheet page (the tab names are the class codes)
+async function fetchTabGids() {
+    const pubhtmlUrl = CONFIG.PARENT_CSV_URL.replace(/\/pub\?.*$/, '/pubhtml');
+    const response = await fetch(pubhtmlUrl, { cache: 'no-store' });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const html = await response.text();
+    const tabs = {};
+    const re = /items\.push\(\{name:\s*"((?:[^"\\]|\\.)*)"[^}]*?gid:\s*"(\d+)"/g;
+    let m;
+    while ((m = re.exec(html)) !== null) {
+        tabs[JSON.parse('"' + m[1] + '"')] = m[2];
+    }
+    return tabs;
+}
+
+// Raw rows of one class tab, or null if the tab does not exist
+async function fetchTabRows(code) {
+    const tabs = await fetchTabGids();
+    if (!Object.prototype.hasOwnProperty.call(tabs, code)) return null;
+    const url = CONFIG.PARENT_CSV_URL + '&gid=' + tabs[code] + '&single=true';
+    const response = await fetch(url, { cache: 'no-store' });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    return parseCSVRows(await response.text());
+}

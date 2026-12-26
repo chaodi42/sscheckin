@@ -26,7 +26,12 @@ async function initializeApp() {
         if (e.target === document.getElementById('addStudentModal')) hideModal();
     };
 
-    await loadClassName();
+    if (!(await loadClassName())) {
+        document.getElementById('studentList').innerHTML =
+            '<li class="error-message">⚠️ 找不到班級「' + classCode + '」</li>';
+        setSyncStatus('error', '❌ 找不到班級');
+        return;
+    }
     const title = className + '簽到系統';
     document.title = title;
     document.getElementById('pageTitle').textContent = '✝️ ' + title;

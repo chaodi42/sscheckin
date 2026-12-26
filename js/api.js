@@ -3,6 +3,8 @@
 let classCode = '';
 let className = '';
 let classDates = [];
+let todayCol = -1;
+const FIRST_DATE_COL = 7; // column H
 let todayKey = '';
 let students = [];
 let attendance = {};
@@ -14,7 +16,7 @@ function formatLocalDate(d) {
 }
 
 function isClassDay() {
-    return classDates.indexOf(todayKey) !== -1;
+    return todayCol !== -1;
 }
 
 function sortStudents() {
@@ -28,44 +30,67 @@ function sortStudents() {
     });
 }
 
-// Load the class name from the parent sheet (read-only)
+// Load the class name from the parent sheet (read-only); returns false if the code is not a listed class
 async function loadClassName() {
     try {
         const classes = await fetchClasses();
         const found = classes.find(c => c.code === classCode);
-        className = found && found.name ? found.name : classCode;
+        if (!found) return false;
+        className = found.name || classCode;
     } catch (e) {
         className = classCode;
     }
+    return true;
 }
 
-// Load students and class dates of this class' sheet via Apps Script
+// "1/10" or "1/10/2027" -> true if it is today
+function dateLabelIsToday(label) {
+    const m = String(label || '').trim().match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/);
+    if (!m) return false;
+    const now = new Date();
+    if (Number(m[1]) !== now.getMonth() + 1 || Number(m[2]) !== now.getDate()) return false;
+    if (!m[3]) return true;
+    const y = Number(m[3]);
+    return y === now.getFullYear() || y === now.getFullYear() % 100;
+}
+
+// Load students and class dates from this class' own tab (published CSV)
 async function loadClassData() {
     setSyncStatus('syncing', '🔄 同步中...');
     const container = document.getElementById('studentList');
     container.innerHTML = '<li class="loading-spinner">📖 載入學員資料中...</li>';
 
     try {
-        const url = CONFIG.API_URL + (CONFIG.API_URL.indexOf('?') === -1 ? '?' : '&') +
-            'class=' + encodeURIComponent(classCode);
-        const response = await fetch(url, { cache: 'no-store' });
-        if (!response.ok) throw new Error('HTTP ' + response.status);
-        const result = await response.json();
-        if (!result.success) throw new Error(result.message || '無法載入資料');
+        const rows = await fetchTabRows(classCode);
+        if (!rows) throw new Error('找不到班級分頁「' + classCode + '」');
 
-        classDates = result.dates || [];
-        students = (result.students || []).map(s => ({
-            row: s.row,
-            id: s.id,
-            name: s.name || '',
-            englishName: s.englishName || '',
-            gender: s.gender || '',
-            email: s.email || '',
-            phone: s.phone || '',
-            group: s.group || '',
-            present: !!(s.attendance && String(s.attendance[todayKey]) === '1'),
-            temporary: false
-        }));
+        // Row 2 holds the class dates from column H; students start at row 3
+        const header = rows[1] || [];
+        classDates = [];
+        todayCol = -1;
+        for (let c = FIRST_DATE_COL; c < header.length; c++) {
+            if (!header[c]) continue;
+            classDates.push(header[c]);
+            if (dateLabelIsToday(header[c])) todayCol = c;
+        }
+
+        students = [];
+        rows.slice(2).forEach((r, i) => {
+            const get = k => (r[k] || '').trim();
+            if (![0, 1, 2, 3, 4, 5, 6].some(k => get(k) !== '')) return;
+            students.push({
+                row: i + 3,
+                id: get(0),
+                name: get(1),
+                englishName: get(2),
+                gender: get(3),
+                email: get(4),
+                phone: get(5),
+                group: get(6),
+                present: todayCol >= 0 && get(todayCol) === '1',
+                temporary: false
+            });
+        });
         sortStudents();
         attendance = {};
         students.forEach((s, i) => { attendance[i] = s.present; });
@@ -96,6 +121,10 @@ function saveAttendance() {
     if (isSaving) return;
     if (!isClassDay()) {
         alert('⚠️ 今天不是本班的上課日期，無法儲存出席記錄。');
+        return;
+    }
+    if (!CONFIG.API_URL || CONFIG.API_URL.indexOf('http') !== 0) {
+        alert('⚠️ 尚未設定儲存服務（js/config.js 的 API_URL）。');
         return;
     }
     if (students.length === 0) {
