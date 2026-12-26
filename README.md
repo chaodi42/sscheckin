@@ -95,10 +95,10 @@ Scripts are loaded with a `?v=N` query string; bump `N` in the HTML to force bro
 4. Published CSV shows dates as `M/D` (no year), so "today" is matched by month and day (a year, if present, must also match). The matching column also supplies today's existing attendance, so reopening the page shows what was already saved.
 5. Students are sorted by numeric ID; missing fields are tolerated (placeholder name, blank details omitted).
 
-Published data can lag the live sheet by a short time; after saving, the page waits about 2 seconds and reloads.
+Published data can lag the live sheet by a short time, so a reload right after saving may briefly show older data.
 
 ### Write flow (`doPost` in Apps Script)
-The browser sends `POST` with `Content-Type: text/plain` (avoids a CORS preflight) and `mode: 'no-cors'`, so the response cannot be read; success is assumed once the request is sent, and the page reloads to show the real state.
+The browser sends `POST` with `Content-Type: text/plain` (avoids a CORS preflight) and reads the JSON reply (`{success, message, newStudents:[{id,row}]}`). The page only shows "saved" when `success` is true, and then adopts the IDs/rows assigned by the server (it does not reload, because published data can lag). Any failure (network, access denied, date not found) is shown to the user.
 
 Payload:
 ```json
@@ -128,6 +128,5 @@ Server rules:
 - **Apps Script:** paste `Code.gs` into the spreadsheet's Apps Script editor; deploy as a Web App (Execute as: Me, Access: Anyone); put the `/exec` URL in `js/config.js`. After editing the script, create a new version of the same deployment so the URL does not change.
 
 ### Known limitations
-- Saving is fire-and-forget (`no-cors`), so server-side errors are not shown to the user.
 - The web app URL is public; anyone with it can submit attendance. It only writes to existing class tabs and pre-set dates.
 - The `doGet` function in `Code.gs` is not used by the site.

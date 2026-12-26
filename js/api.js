@@ -157,14 +157,25 @@ function saveAttendance() {
 
     fetch(CONFIG.API_URL, {
         method: 'POST',
-        mode: 'no-cors',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(payload)
-    }).then(() => {
+    }).then(response => response.json()).then(result => {
+        if (!result.success) throw new Error(result.message || '儲存失敗');
+
+        // Adopt the IDs/rows assigned by the server instead of reloading (published data can lag)
+        const assigned = result.newStudents || [];
+        let k = 0;
+        students.forEach(s => {
+            if (!s.temporary) return;
+            const a = assigned[k++];
+            if (a) { s.id = a.id; s.row = a.row; }
+            s.temporary = false;
+        });
+        renderRoster();
+        updateSummaryStats();
+        setSyncStatus('synced', '✅ 已儲存');
         setSaveButton('✅ 儲存成功!', '#27ae60', true);
-        // Reload so newly added students get their real IDs from the sheet
-        setTimeout(async () => {
-            await loadClassData();
+        setTimeout(() => {
             setSaveButton('💾 保存', '', false);
             isSaving = false;
         }, 2000);
@@ -172,6 +183,7 @@ function saveAttendance() {
         console.error('Save failed:', error);
         setSyncStatus('error', '❌ 儲存失敗');
         setSaveButton('⚠️ 儲存失敗，請重試', '#e74c3c', false);
+        alert('儲存失敗，資料尚未儲存，請稍後重試。\n' + error.message);
         setTimeout(() => setSaveButton('💾 保存', '', false), 3000);
         isSaving = false;
     });

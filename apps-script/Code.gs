@@ -106,6 +106,7 @@ function doPost(e) {
 
     // New students are appended below the existing ones with the next numeric ID
     var newStudents = data.newStudents || [];
+    var assigned = [];
     if (newStudents.length) {
       var maxId = 0;
       if (lastRow >= FIRST_STUDENT_ROW) {
@@ -117,13 +118,14 @@ function doPost(e) {
       newStudents.forEach(function (s) {
         lastRow++;
         maxId++;
+        assigned.push({ id: maxId, row: lastRow });
         sheet.getRange(lastRow, 1, 1, INFO_COLS).setValues([[
           maxId, s.name || '', s.englishName || '', s.gender || '', s.email || '', s.phone || '', s.group || ''
         ]]);
         sheet.getRange(lastRow, dateCol).setValue(s.present ? 1 : 0);
       });
     }
-    return json_({ success: true });
+    return json_({ success: true, newStudents: assigned });
   } catch (err) {
     return json_({ success: false, message: String(err) });
   } finally {
