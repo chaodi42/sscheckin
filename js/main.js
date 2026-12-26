@@ -34,7 +34,7 @@ async function initializeApp() {
     }
     const title = className + '簽到系統';
     document.title = title;
-    document.getElementById('pageTitle').textContent = '✝️ ' + title;
+    document.getElementById('pageTitle').textContent = title;
 
     await loadClassData();
 }
