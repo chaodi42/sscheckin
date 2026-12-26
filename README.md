@@ -51,3 +51,83 @@ You can tick or untick students and save again at any time on the same day; the 
 - **If saving fails:** tap Save again. If it keeps failing, contact the administrator.
 - Please do not refresh or close the page while it shows 「儲存中...」.
 - Student information is for Sunday School ministry use only and must be kept confidential.
+
+## Design Document
+
+### Overview
+A static website (plain HTML/CSS/JavaScript, no build step, hosted on GitHub Pages) plus a small Google Apps Script. Google Sheets is the only data store.
+
+```
+Browser (index.html / class.html)
+   ├─ READ  ──> published spreadsheet (pubhtml + CSV)      read-only, no auth
+   └─ WRITE ──> Apps Script web app (doPost) ──> Google Sheet
+```
+
+### Project structure
+| Path | Purpose |
+|---|---|
+| `index.html` | Home page: list of classes |
+| `class.html` | Attendance page for one class, selected by `?code=<class code>` |
+| `css/style.css` | All styles (light blue / light green theme) |
+| `js/config.js` | `PARENT_CSV_URL` (published CSV) and `API_URL` (Apps Script `/exec` URL) |
+| `js/csv.js` | CSV parser, class list loader, tab-name→gid lookup, per-tab CSV loader |
+| `js/home.js` | Renders the class cards on the home page |
+| `js/api.js` | Class page state, loading class data, date matching, saving |
+| `js/render.js` | Renders the roster, summary counts, and the "not a class day" warning |
+| `js/actions.js` | UI actions: toggle/mark all/reset, add-student modal, remove a newly added student |
+| `js/main.js` | Class page start-up: reads the code, validates the class, sets the title, wires buttons |
+| `apps-script/Code.gs` | Server side; deployed separately inside the spreadsheet |
+
+Scripts are loaded with a `?v=N` query string; bump `N` in the HTML to force browsers to drop cached copies.
+
+### Spreadsheet data model
+- **First tab (parent sheet):** row 1 is a header; each following row has class code (col A), class name (col B), room (col C). The app only reads it and never writes to it.
+- **Class tabs:** the tab name equals the class code.
+  - Row 1: totals (formulas, untouched).
+  - Row 2: headers; `A..G` = ID, 姓名, Name, 性別, Email, 電話, 團契; class dates start at `H2`, one column per class.
+  - Row 3 onward: one student per row. Attendance cell: `1` = present, `0` = absent, blank = not recorded.
+- A class listed in the parent sheet without a tab (e.g. CC100) has no attendance page.
+
+### Read flow
+1. The spreadsheet is published to the web. The page fetches `.../pub?output=csv` (first tab) to build the class list.
+2. To find a tab, it fetches `.../pubhtml` (CORS-enabled) and extracts `name`/`gid` pairs from the page's tab list.
+3. It fetches `.../pub?output=csv&gid=<gid>&single=true` for the class tab and parses it: row 2 gives the dates, rows 3+ give students (a row counts as a student if any of columns A–G has content).
+4. Published CSV shows dates as `M/D` (no year), so "today" is matched by month and day (a year, if present, must also match). The matching column also supplies today's existing attendance, so reopening the page shows what was already saved.
+5. Students are sorted by numeric ID; missing fields are tolerated (placeholder name, blank details omitted).
+
+Published data can lag the live sheet by a short time; after saving, the page waits about 2 seconds and reloads.
+
+### Write flow (`doPost` in Apps Script)
+The browser sends `POST` with `Content-Type: text/plain` (avoids a CORS preflight) and `mode: 'no-cors'`, so the response cannot be read; success is assumed once the request is sent, and the page reloads to show the real state.
+
+Payload:
+```json
+{
+  "code": "SK001",
+  "date": "2027-01-10",
+  "students": [{ "row": 3, "id": "1", "present": true }],
+  "newStudents": [{ "name": "", "englishName": "", "gender": "F", "email": "", "phone": "", "group": "", "present": true }]
+}
+```
+
+Server rules:
+- The tab must exist and must not be the first (parent) tab.
+- `date` must equal one of the dates in row 2 (compared as `yyyy-MM-dd` in the spreadsheet time zone). If not, nothing is saved.
+- Existing students: `1`/`0` is written to the date column of the given row, only if the row is within the student range.
+- New students are appended after the last student row; the ID is `max numeric ID + 1` (assigned by the server, the browser's ID is display-only), columns A–G are filled and the date cell is set to `1`/`0`.
+- A script lock serializes concurrent saves so IDs and rows do not collide.
+
+### Client-side safeguards
+- Save is disabled when today is not one of the class dates.
+- Save is blocked if `API_URL` is not configured, if a save is already running, or if there are no students.
+- Duplicate names are rejected when adding a student; a newly added student can be removed until saved.
+- All text is inserted with `textContent` (no HTML injection from sheet data).
+
+### Deployment
+- **Site:** push to the `main` branch; GitHub Pages serves the static files.
+- **Apps Script:** paste `Code.gs` into the spreadsheet's Apps Script editor; deploy as a Web App (Execute as: Me, Access: Anyone); put the `/exec` URL in `js/config.js`. After editing the script, create a new version of the same deployment so the URL does not change.
+
+### Known limitations
+- Saving is fire-and-forget (`no-cors`), so server-side errors are not shown to the user.
+- The web app URL is public; anyone with it can submit attendance. It only writes to existing class tabs and pre-set dates.
+- The `doGet` function in `Code.gs` is not used by the site.
