@@ -26,6 +26,10 @@ To switch classes, tap **← 返回班級列表** at the top.
 2. The counter at the bottom (e.g. `3/4 出席`) shows how many are present out of the total.
 3. Tap **💾 保存** when done. When it shows 「✅ 儲存成功!」 the attendance is saved, and the list refreshes.
 
+> ## ⚠️ **IMPORTANT — PLEASE BE PATIENT!** ⚠️
+> ### 🛑 **Do NOT close or leave the page until you see 「✅ 儲存成功!」**
+> ### ⏳ **Saving to the central place takes some time. Please wait patiently — it may take a few seconds.**
+
 Shortcuts:
 - **全體出席** marks everyone present (you will be asked to confirm).
 - **重設** clears all of today's ticks (you will be asked to confirm).
